@@ -29,9 +29,9 @@
 # Append a space after the transcribed text (nice for dictating in bursts).
 #APPEND_SPACE="true"
 
-# Keep whisper-server running with the model warm (near-instant results).
-# Start it with: systemctl --user enable --now openhyprwhisper
-#DAEMON="true"
+# On-demand GPU use: load for each transcription, then exit and release VRAM.
+# Set DAEMON="true" and start the user service to keep the model warm instead.
+DAEMON="false"
 #PORT="8595"
 
 # Port of the local polish backend (llama-server); `ohw disable` stops it too.

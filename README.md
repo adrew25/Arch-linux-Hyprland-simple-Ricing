@@ -79,22 +79,28 @@ after 900 seconds, while the LCDs remain usable.
 
 [OpenHyprWhisper](https://github.com/adilzhanY/OpenHyprWhisper) performs local
 speech recognition with whisper.cpp and the large-v3-turbo-q5_0 model. Quickshell
-shows recording/waveform, transcription and completion. The user service keeps
-the model warm on the GPU; LLM polishing is disabled in this saved setup.
+shows recording/waveform, transcription and completion. The saved setup uses
+**on-demand GPU loading** (`DAEMON="false"`): after a recording, whisper-cli loads the model, transcribes, then exits to release VRAM.
+The warm-model user service is disabled, including at login. The recording pill
+still appears immediately; transcription has model-loading overhead on each use.
+LLM polishing is disabled.
 
 The setup helper clones upstream commit
 `8a59c27343fe62fc471f859954ddc03ad144d470` for a new checkout and applies
 `patches/openhyprwhisper-paste.patch`. This patch sends Shift+Insert through the
 Hyprland Lua shortcut dispatcher, so holding Super after the dictation hotkey
-does not prevent pasting into Ghostty. Other compositors retain ydotool fallback.
+does not prevent pasting into Ghostty. It also keeps `ohw enable` from starting
+the warm-model service when on-demand mode is selected. Other compositors retain
+ydotool fallback.
 An existing checkout is preserved; the helper detects an already applied patch
 and refuses to overwrite an incompatible edit. Config and replacement rules live
 under `openhyprwhisper/`. Models, recordings and transcription history are local.
 
 ```sh
 ohw status
+# A stopped warm-model service is expected in on-demand mode:
 systemctl --user status openhyprwhisper.service
-# Disable/re-enable dictation and release/reload its model:
+# Disable/re-enable recording (on-demand mode stays on-demand):
 ohw disable
 ohw enable
 ```

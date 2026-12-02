@@ -1,5 +1,5 @@
 diff --git a/bin/ohw b/bin/ohw
-index 7cdc0f9..da691bb 100755
+index 7cdc0f9..c05faae 100755
 --- a/bin/ohw
 +++ b/bin/ohw
 @@ -287,6 +287,23 @@ clean_text() { # strip whisper artifacts: [BLANK_AUDIO], (wind blowing), *music*
@@ -38,3 +38,12 @@ index 7cdc0f9..da691bb 100755
                      sleep 0.15
                      # restore only what still holds our text: the user may have
                      # copied or selected something new in the meantime
+@@ -498,6 +514,8 @@ cmd_enable() {
+     if command -v systemctl >/dev/null; then
+         for unit in "${OHW_UNITS[@]}"; do
+             unit_installed "$unit" || continue
++            # On-demand mode uses whisper-cli, which exits after each phrase.
++            [ "$unit" = openhyprwhisper.service ] && [ "$DAEMON" != true ] && continue
+             # --now so it comes up immediately, enable so it survives a reboot
+             systemctl --user enable --now "$unit" >/dev/null 2>&1 || true
+         done

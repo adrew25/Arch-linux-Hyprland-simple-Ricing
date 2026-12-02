@@ -38,5 +38,9 @@ for name in config replacements; do
     fi
 done
 systemctl --user daemon-reload
-systemctl --user enable --now openhyprwhisper.service
+if bash -c 'OHW_LIB_ONLY=1 source "$1/bin/ohw"; [[ "$DAEMON" == true ]]' -- "$ohw_dir"; then
+    systemctl --user enable --now openhyprwhisper.service
+else
+    systemctl --user disable --now openhyprwhisper.service
+fi
 echo 'Dictation ready: Super+Y records/stops; Super+Shift+Y cancels. Quickshell shows the recording pill.'
