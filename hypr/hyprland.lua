@@ -16,11 +16,59 @@
 ------------------
 
 -- See https://wiki.hypr.land/configuring/core/monitors/
--- Preserve the latest local monitor mapping (October 2026).
-hl.monitor({ output = "HDMI-A-2", mode = "1920x1080@60", position = "0x1080", scale = 1 })
-hl.monitor({ output = "HDMI-A-1", mode = "2560x1080@60", position = "320x0", scale = 1 })
--- Allow newly connected outputs to use their preferred mode.
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+-- Match EDID descriptions, so changing HDMI/DP ports does not swap profiles.
+local oled = "desc:Samsung Electric Company Odyssey G61SH"
+local lg = "desc:LG Electronics LG ULTRAWIDE"
+local samsung = "desc:Samsung Electric Company LF24T35"
+
+-- Samsung 1080p screen to the right of the OLED; LG above the Samsung.
+-- Keep the existing 320px LG offset. Coordinates are logical pixels (scale 1).
+-- 239.76Hz is the advertised HDMI mode for the nominal 240Hz OLED.
+-- Keep 8-bit SDR and VRR off until HDMI/DP stability has been tested.
+hl.monitor({ output = oled, mode = "2560x1440@239.76", position = "0x1080", scale = 1, bitdepth = 8, vrr = 0, cm = "srgb" })
+hl.monitor({ output = lg, mode = "2560x1080@60", position = "2880x0", scale = 1, bitdepth = 8, vrr = 0 })
+hl.monitor({ output = samsung, mode = "1920x1080@60", position = "2560x1080", scale = 1, bitdepth = 8, vrr = 0 })
+-- An unknown or replacement display must remain usable.
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+
+-- Hyprland has no X11-style primary flag. Start the pointer on the gaming screen.
+hl.config({ cursor = { default_monitor = oled }, binds = {
+    window_direction_monitor_fallback = true,
+    workspace_back_and_forth = 2,
+} })
+
+-- Only the landing workspace persists. Other slots are created on demand.
+-- Native monitor lifecycle handling evacuates disconnected displays and remembers
+-- their active workspace when the same output reconnects.
+local workspace_groups = { { oled, 1 }, { lg, 6 }, { samsung, 11 } }
+for _, group in ipairs(workspace_groups) do
+    for id = group[2], group[2] + 4 do
+        hl.workspace_rule({ workspace = tostring(id), monitor = group[1],
+            default = id == group[2], persistent = id == group[2] })
+    end
+end
+
+-- Rebind existing numbered workspaces after a missing monitor returns, including
+-- HDMI-to-DP changes (native reconnect history is keyed by connector name).
+-- This also migrates the old unbound workspaces on the first config reload.
+local function restore_workspace_outputs()
+    for _, group in ipairs(workspace_groups) do
+        local monitor = hl.get_monitor(group[1])
+        if monitor and monitor.enabled then
+            for _, workspace in ipairs(hl.get_workspaces()) do
+                local id = workspace.id
+                if id and not workspace.special and id >= group[2] and id < group[2] + 5
+                    and workspace.monitor ~= monitor then
+                    hl.dispatch(hl.dsp.workspace.move({ workspace = workspace, monitor = monitor }))
+                end
+            end
+        end
+    end
+end
+hl.on("monitor.added", restore_workspace_outputs)
+hl.on("hyprland.start", restore_workspace_outputs)
+hl.on("config.reloaded", restore_workspace_outputs)
+
 
 
 ---------------------
@@ -265,6 +313,10 @@ hl.config({
 
 local mainMod = "SUPER" -- Windows key
 
+-- OpenHyprWhisper: press once to record, again to transcribe and paste.
+hl.bind(mainMod .. " + Y", hl.dsp.exec_cmd("~/.local/bin/ohw toggle"), { description = "Dictation: toggle" })
+hl.bind(mainMod .. " + SHIFT + Y", hl.dsp.exec_cmd("~/.local/bin/ohw cancel"), { description = "Dictation: cancel" })
+
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + W", hl.dsp.window.close())
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
@@ -290,11 +342,24 @@ hl.bind(mainMod .. " + C", hl.dsp.window.center())
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ action = "toggle", mode = "maximized" }))
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ action = "toggle", mode = "fullscreen" }))
 
--- Move focus with mainMod + arrow keys
-hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
-hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
-hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }))
-hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }))
+-- Native directional focus/movement: tile first, adjacent monitor at the edge.
+for _, direction in ipairs({ "left", "right", "up", "down" }) do
+    hl.bind(mainMod .. " + " .. direction, hl.dsp.focus({ direction = direction }))
+    hl.bind(mainMod .. " + SHIFT + " .. direction, hl.dsp.window.move({ direction = direction }))
+end
+
+-- Direct access to the left display's workspaces without changing 1-0 shortcuts.
+for slot = 1, 5 do
+    hl.bind(mainMod .. " + F" .. slot, hl.dsp.focus({ workspace = slot + 10 }))
+    hl.bind(mainMod .. " + SHIFT + F" .. slot, hl.dsp.window.move({ workspace = slot + 10 }))
+    -- Monitor-relative slots: 1-5 on OLED, 6-10 on LG, 11-15 on left display.
+    hl.bind(mainMod .. " + CTRL + " .. slot, hl.dsp.focus({ workspace = "r~" .. slot }))
+    hl.bind(mainMod .. " + CTRL + SHIFT + " .. slot, hl.dsp.window.move({ workspace = "r~" .. slot }))
+end
+-- Cycle only workspaces already open on this monitor; revisit local history.
+hl.bind(mainMod .. " + Page_Down", hl.dsp.focus({ workspace = "m+1" }))
+hl.bind(mainMod .. " + Page_Up", hl.dsp.focus({ workspace = "m-1" }))
+hl.bind(mainMod .. " + Tab", hl.dsp.focus({ workspace = "previous_per_monitor" }))
 
 -- Switch workspaces with mainMod + [0-9]
 -- Move active window to a workspace with mainMod + SHIFT + [0-9]
@@ -308,9 +373,9 @@ end
 hl.bind(mainMod .. " + grave",         hl.dsp.workspace.toggle_special("magic"))
 hl.bind(mainMod .. " + SHIFT + grave", hl.dsp.window.move({ workspace = "special:magic" }))
 
--- Scroll through existing workspaces with mainMod + scroll
-hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }))
+-- Scroll only through existing workspaces on the focused monitor
+hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "m+1" }))
+hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "m-1" }))
 
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
@@ -338,3 +403,7 @@ local theme_chunk = loadfile(theme_file)
 if theme_chunk then theme_chunk() end
 
 hl.bind(mainMod .. " + CTRL + T", hl.dsp.exec_cmd("~/.local/bin/desktop-theme.py"))
+
+-- Idle-only OLED layer: opaque immediately, with no blur, dimming or layout zone.
+hl.layer_rule({ name = "oled-protection", match = { namespace = "oled-protect" },
+    no_anim = true, blur = false, dim_around = false, order = 1000 })

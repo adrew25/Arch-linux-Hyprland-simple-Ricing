@@ -1,0 +1,11 @@
+[Unit]
+Description=OpenHyprWhisper transcription daemon (whisper-server)
+
+[Service]
+Type=exec
+ExecStart=%h/OpenHyprWhisper/bin/ohw daemon run
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

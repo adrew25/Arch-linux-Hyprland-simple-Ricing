@@ -1,0 +1,5 @@
+{
+  "oled-idle.service": true,
+  "ydotoold.service": true,
+  "openhyprwhisper.service": true
+}

@@ -1,0 +1,4 @@
+[submodule "nvim/kickstart.nvim"]
+	path = nvim/kickstart.nvim
+	url = https://github.com/nvim-lua/kickstart.nvim.git
+	ignore = dirty

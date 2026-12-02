@@ -1,7 +1,15 @@
 #!/bin/bash
 # Dotfiles installation script - Complete setup
 
-set -e
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+install_dictation=true
+case "${1:-}" in
+    --skip-dictation) install_dictation=false ;;
+    "") ;;
+    *) echo "Usage: $0 [--skip-dictation]" >&2; exit 2 ;;
+esac
 
 echo "=========================================="
 echo "Installing Dotfiles - Dark Glass Rice"
@@ -43,6 +51,18 @@ else
     echo "  ✗ hypr/hyprland.lua not found!"
 fi
 
+# OLED protection is installed disabled; validate from the desktop before enabling.
+if ! [ hypr/hypridle.conf -ef ~/.config/hypr/hypridle.conf ]; then
+    cp hypr/hypridle.conf ~/.config/hypr/
+fi
+mkdir -p ~/.config/systemd/user
+for name in oled-idle.service oled-blank.service ydotoold.service; do
+    target="$HOME/.config/systemd/user/$name"
+    if ! [ "systemd/user/$name" -ef "$target" ]; then cp "systemd/user/$name" "$target"; fi
+done
+# scripts/* below installs oled-protect.py; provide its short CLI name too.
+ln -sfn "$HOME/.local/bin/oled-protect.py" "$HOME/.local/bin/oled-protect"
+
 # Install the app launcher theme (the local config may link to these files).
 for file in rofi/config.rasi rofi/apps.rasi; do
     target="$HOME/.config/rofi/${file##*/}"
@@ -54,7 +74,7 @@ done
 # Install Waybar config
 echo "→ Installing Waybar config (dark glass theme)..."
 if [ -f waybar/config ] && [ -f waybar/style.css ]; then
-    for name in config style.css; do
+    for name in config style.css colors.css; do
         if ! [ "waybar/$name" -ef "$HOME/.config/waybar/$name" ]; then
             cp "waybar/$name" "$HOME/.config/waybar/$name"
         fi
@@ -67,7 +87,7 @@ fi
 # Install Ghostty config
 echo "→ Installing Ghostty config..."
 if [ -f ghostty/config ]; then
-    cp ghostty/config ~/.config/ghostty/
+    if ! [ ghostty/config -ef ~/.config/ghostty/config ]; then cp ghostty/config ~/.config/ghostty/; fi
     echo "  ✓ Ghostty config installed"
 else
     echo "  ⚠ ghostty/config not found (skipping)"
@@ -97,7 +117,7 @@ fi
 echo "→ Installing scripts..."
 if [ -d scripts ]; then
     cp scripts/* ~/.local/bin/ 2>/dev/null || true
-    chmod +x ~/.local/bin/* 2>/dev/null || true
+    for file in scripts/*; do chmod +x "$HOME/.local/bin/${file##*/}"; done
     echo "  ✓ Scripts installed to ~/.local/bin/"
     
     # List installed scripts
@@ -116,6 +136,9 @@ if [ -d scripts ]; then
 else
     echo "  ⚠ scripts/ directory not found (skipping)"
 fi
+
+# Restore voice dictation, including its model, overlay and held-Super paste fix.
+if "$install_dictation"; then "$PWD/scripts/setup-dictation.sh"; fi
 
 # Install Omarchy palette data, then generate the shared color files.
 mkdir -p ~/.config/desktop-theme/palettes
@@ -148,6 +171,16 @@ gsettings set org.gnome.desktop.interface gtk-theme 'catppuccin-mocha-blue-stand
 gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' 2>/dev/null || true
 gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
 echo "  ✓ GTK theme configured"
+
+# Restore saved desktop service enablement. Hardware-specific DPMS approval stays local.
+systemctl --user daemon-reload
+while IFS= read -r unit; do
+    systemctl --user enable "$unit"
+done < <(python3 -c 'import json; print("\n".join(k for k,v in json.load(open("systemd/enabled.json")).items() if v and k != "openhyprwhisper.service"))')
+if [ -f system/rodecaster-usb-sync.conf ]; then
+    echo 'RØDECaster USB sync config saved at system/rodecaster-usb-sync.conf.'
+    echo 'To restore after reinstall: sudo install -Dm644 system/rodecaster-usb-sync.conf /etc/modprobe.d/rodecaster-usb-sync.conf'
+fi
 
 # SDDM theme installation (optional)
 echo ""
@@ -201,7 +234,9 @@ echo "   hyprctl reload"
 echo "   # Or logout and login again"
 echo ""
 echo "3. Test keybindings:"
-echo "   Super + Space    - App launcher (wofi)"
+echo "   Super + Space    - App launcher (Rofi)"
+echo "   Super + Y        - Record / transcribe and paste"
+echo "   Super + Shift + Y - Cancel dictation"
 echo "   Super + Return   - Terminal (ghostty)"
 echo "   Super + B        - Wallpaper switcher"
 echo "   Super + Shift + S - Screenshot (area)"

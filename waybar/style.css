@@ -23,8 +23,8 @@ window#waybar { background: @theme_bg; color: @theme_fg; }
 #workspaces button:hover { background: @theme_panel; color: @theme_bright; }
 #window { color: @theme_muted; margin-left: 12px; }
 #clock { font-weight: 600; padding: 0 14px; }
-#cpu, #memory, #language, #network, #pulseaudio, #idle_inhibitor, #tray, #custom-power { padding: 0 9px; }
-#cpu, #memory { color: @theme_muted; font-size: 11px; }
+#cpu, #memory, #disk, #language, #network, #pulseaudio, #idle_inhibitor, #tray, #custom-power { padding: 0 9px; }
+#cpu, #memory, #disk { color: @theme_muted; font-size: 11px; }
 #language { color: @theme_muted; font-size: 10px; }
 #network.disconnected, #pulseaudio.muted { color: @theme_red; }
 #idle_inhibitor { color: @theme_muted; }
@@ -37,3 +37,6 @@ window#waybar { background: @theme_bg; color: @theme_fg; }
 #pulseaudio-slider slider { min-width: 7px; min-height: 7px; background: @theme_fg; border-radius: 50%; box-shadow: none; }
 tooltip { background: @theme_panel; border: 1px solid @theme_selection; border-radius: 8px; }
 tooltip label { color: @theme_fg; padding: 7px; }
+
+#disk.warning { color: @theme_yellow; }
+#disk.critical { color: @theme_red; }

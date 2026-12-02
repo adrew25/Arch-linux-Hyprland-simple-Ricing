@@ -15,6 +15,7 @@
     "modules-right": [
         "cpu",
         "memory",
+        "disk",
         "hyprland/language",
         "network",
         "pulseaudio",
@@ -35,14 +36,7 @@
         "format": "{name}",
         "on-click": "activate",
         "all-outputs": false,
-        "sort-by-number": true,
-        "persistent-workspaces": {
-            "1": [],
-            "2": [],
-            "3": [],
-            "4": [],
-            "5": []
-        }
+        "sort-by-number": true
     },
     "hyprland/window": {
         "format": "{title}",
@@ -122,5 +116,22 @@
         "format": "󰐥",
         "tooltip-format": "Power menu · Super + X",
         "on-click": "~/.local/bin/power-menu.sh"
+    },
+    "output": [
+        "!Samsung Electric Company Odyssey G61SH HNAL700386",
+        "*"
+    ],
+    "disk": {
+        "interval": 30,
+        "paths": [
+            "/"
+        ],
+        "format": "󰋊 {percentage_used}%",
+        "tooltip-format": "Main Arch disk ({path})\n{used} used / {total} total\n{free} available",
+        "on-click": "thunar /",
+        "states": {
+            "warning": 80,
+            "critical": 90
+        }
     }
 }

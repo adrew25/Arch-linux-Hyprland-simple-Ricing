@@ -1,0 +1,40 @@
+diff --git a/bin/ohw b/bin/ohw
+index 7cdc0f9..da691bb 100755
+--- a/bin/ohw
++++ b/bin/ohw
+@@ -287,6 +287,23 @@ clean_text() { # strip whisper artifacts: [BLANK_AUDIO], (wind blowing), *music*
+         | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//; s/[[:space:]]{2,}/ /g'
+ }
+ 
++paste_shortcut() {
++    # Send the exact modifiers through Hyprland. A physical Super key still
++    # held after the dictation hotkey otherwise turns Shift+Insert into
++    # Super+Shift+Insert when injected through ydotool.
++    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl >/dev/null; then
++        if hyprctl eval 'hl.dispatch(hl.dsp.send_shortcut({ mods = "SHIFT", key = "Insert" }))' \
++            >/dev/null 2>>"$LOG_FILE"; then
++            return 0
++        fi
++    fi
++    if command -v ydotool >/dev/null; then
++        ydotool key 42:1 110:1 110:0 42:0
++        return $?
++    fi
++    return 1
++}
++
+ inject_text() { # inject_text <text>
+     local text="$1"
+     [ "$APPEND_SPACE" = "true" ] && text="$text "
+@@ -305,9 +322,8 @@ inject_text() { # inject_text <text>
+             local saved saved_primary
+             saved=$(wl-paste --no-newline 2>/dev/null || true)
+             saved_primary=$(wl-paste --primary --no-newline 2>/dev/null || true)
+-            if wl-copy -- "$text" 2>/dev/null && wl-copy --primary -- "$text" 2>/dev/null \
+-                && command -v ydotool >/dev/null; then
+-                if ydotool key 42:1 110:1 110:0 42:0; then   # shift+insert
++            if wl-copy -- "$text" 2>/dev/null && wl-copy --primary -- "$text" 2>/dev/null; then
++                if paste_shortcut; then
+                     sleep 0.15
+                     # restore only what still holds our text: the user may have
+                     # copied or selected something new in the meantime

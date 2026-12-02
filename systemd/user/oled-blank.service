@@ -1,0 +1,16 @@
+[Unit]
+Description=Input-transparent Samsung OLED black overlay
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+Environment=GDK_BACKEND=wayland
+ExecStart=%h/.local/bin/oled-protect _overlay
+ExecStopPost=%h/.local/bin/oled-protect _cleanup
+TimeoutStartSec=8
+TimeoutStopSec=5
+RuntimeDirectory=oled-protect
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes

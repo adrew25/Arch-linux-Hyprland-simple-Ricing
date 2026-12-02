@@ -1,0 +1,15 @@
+[Unit]
+Description=Samsung OLED-only idle protection
+PartOf=graphical-session.target
+After=graphical-session.target
+Conflicts=hypridle.service swayidle.service wayoled.service
+
+[Service]
+ExecStartPre=%h/.local/bin/oled-protect check-idle-manager
+ExecStart=/usr/bin/flock --nonblock --no-fork %t/oled-idle.lock /usr/bin/hypridle -c %h/.config/hypr/hypridle.conf
+ExecStopPost=%h/.local/bin/oled-protect resume
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

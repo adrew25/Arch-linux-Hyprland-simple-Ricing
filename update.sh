@@ -1,124 +1,63 @@
-#!/bin/bash
-# Update dotfiles from current system config
-
-echo "=========================================="
-echo "Updating dotfiles from system"
-echo "=========================================="
-echo ""
-
-# Create directory structure
-mkdir -p {hypr,waybar,ghostty,nvim,scripts,themes,screenshots}
-
-# Hyprland
-echo "  → Hyprland config"
-# The live Lua config may already link into this repository.
-for config in hyprland.lua hyprland.conf; do
-    src="$HOME/.config/hypr/$config"
-    dst="hypr/$config"
+#!/usr/bin/env bash
+# Snapshot the desktop's configuration; application accounts, history and recordings stay local.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+copy_file() {
+    local src="$1" dst="$2"
     if [ -f "$src" ] && ! [ "$src" -ef "$dst" ]; then
-        cp "$src" "$dst"
+        mkdir -p "$(dirname -- "$dst")"
+        cp -p -- "$src" "$dst"
     fi
+}
+for name in hyprland.lua hyprland.conf hypridle.conf hyprlock.conf; do
+    copy_file "$HOME/.config/hypr/$name" "hypr/$name"
 done
-
-# App launcher (skip files already linked into dotfiles).
-mkdir -p rofi
-for name in config.rasi apps.rasi; do
-    src="$HOME/.config/rofi/$name"
-    dst="rofi/$name"
-    if [ -f "$src" ] && ! [ "$src" -ef "$dst" ]; then cp "$src" "$dst"; fi
+for name in config style.css colors.css; do copy_file "$HOME/.config/waybar/$name" "waybar/$name"; done
+for name in config.rasi apps.rasi; do copy_file "$HOME/.config/rofi/$name" "rofi/$name"; done
+copy_file "$HOME/.config/ghostty/config" ghostty/config
+copy_file "$HOME/.config/alacritty/alacritty.toml" alacritty/alacritty.toml
+copy_file "$HOME/.config/nvim/init.lua" nvim/init.lua
+copy_file "$HOME/.config/nvim/lazy-lock.json" nvim/lazy-lock.json
+if [ -d "$HOME/.config/nvim/lua" ]; then
+    while IFS= read -r -d '' src; do
+        copy_file "$src" "nvim/lua/${src#"$HOME/.config/nvim/lua/"}"
+    done < <(find "$HOME/.config/nvim/lua" -type f -print0)
+fi
+for dst in scripts/*; do copy_file "$HOME/.local/bin/${dst##*/}" "$dst"; done
+copy_file "$HOME/.local/bin/oled-protect" scripts/oled-protect.py
+for name in oled-idle.service oled-blank.service ydotoold.service; do
+    copy_file "$HOME/.config/systemd/user/$name" "systemd/user/$name"
 done
-cp ~/.local/bin/app-launcher.sh scripts/ 2>/dev/null || true
-cp ~/.local/bin/reload-desktop.sh scripts/ 2>/dev/null || true
-
-# Waybar (minimal style)
-echo "  → Waybar config & style"
-for name in config style.css colors.css; do
-    src="$HOME/.config/waybar/$name"
-    dst="waybar/$name"
-    if [ -f "$src" ] && ! [ "$src" -ef "$dst" ]; then cp "$src" "$dst"; fi
-done
-
-# Ghostty (terminal)
-echo "  → Ghostty config"
-if [ -f ~/.config/ghostty/config ]; then
-    cp ~/.config/ghostty/config ghostty/
-else
-    echo "    No ghostty config found"
+# Keep the service portable across home directories. The voice installer regenerates it.
+python3 - <<'PYTHON'
+import json,os
+from pathlib import Path
+home=Path.home()
+units=['oled-idle.service','ydotoold.service','openhyprwhisper.service']
+state={name:any((home/'.config/systemd/user'/target/name).exists() for target in ['default.target.wants','graphical-session.target.wants']) for name in units}
+Path('systemd/enabled.json').write_text(json.dumps(state,indent=2)+'\n')
+p=home/'.config/systemd/user/openhyprwhisper.service'
+if p.exists(): Path('systemd/user/openhyprwhisper.service').write_text(p.read_text().replace(str(home),'%h'))
+p=home/'.config/desktop-theme/current.json'
+if p.exists(): Path('themes/desktop-current.json').write_text(json.dumps({'name':json.loads(p.read_text())['name']},indent=2)+'\n')
+PYTHON
+if [ -d "$HOME/.config/desktop-theme/custom" ]; then
+    for src in "$HOME/.config/desktop-theme/custom/"*.json; do copy_file "$src" "themes/omarchy-custom/${src##*/}"; done
 fi
-
-# Keep alacritty as backup if it exists
-if [ -f ~/.config/alacritty/alacritty.toml ]; then
-    echo "  → Alacritty config (backup)"
-    mkdir -p alacritty
-    cp ~/.config/alacritty/alacritty.toml alacritty/
+copy_file "$HOME/.config/mimeapps.list" themes/mimeapps.list
+copy_file "$HOME/.config/gtk-3.0/settings.ini" themes/gtk3-settings.ini
+copy_file "$HOME/.config/gtk-4.0/settings.ini" themes/gtk4-settings.ini
+copy_file /etc/sddm.conf sddm/sddm.conf
+copy_file /etc/modprobe.d/rodecaster-usb-sync.conf system/rodecaster-usb-sync.conf
+for name in config replacements; do copy_file "$HOME/.config/openhyprwhisper/$name" "openhyprwhisper/$name"; done
+# Official and foreign lists must be disjoint for their respective installers.
+pacman -Qqen > packages.txt
+pacman -Qqem > aur-packages.txt
+# Screenshots are opt-in: they can contain private conversations and app data.
+if [[ "${1:-}" == --screenshots ]]; then
+    mkdir -p screenshots
+    find "$HOME/Pictures/screenshots" -type f \( -name '*.png' -o -name '*.jpg' \) -printf '%T@ %p\n' |
+        sort -rn | head -5 | cut -d' ' -f2- |
+        while IFS= read -r file; do cp -- "$file" screenshots/; done
 fi
-
-# Neovim config
-echo "  → Neovim config"
-cp ~/.config/nvim/init.lua nvim/ 2>/dev/null || echo "    No init.lua found"
-cp ~/.config/nvim/lazy-lock.json nvim/ 2>/dev/null || echo "    No lazy-lock.json found"
-cp -r ~/.config/nvim/lua nvim/ 2>/dev/null || echo "    No lua directory found"
-
-# Scripts (including wallpaper scripts)
-echo "  → Scripts"
-cp ~/.local/bin/power-menu.sh scripts/ 2>/dev/null || echo "    No power-menu.sh found"
-cp ~/.local/bin/wallpaper-switcher.sh scripts/ 2>/dev/null || echo "    No wallpaper-switcher.sh found"
-cp ~/.local/bin/restore-wallpaper.sh scripts/ 2>/dev/null || echo "    No restore-wallpaper.sh found"
-cp ~/.local/bin/random-wallpaper.sh scripts/ 2>/dev/null || echo "    No random-wallpaper.sh found"
-
-# Preserve selected and imported desktop palettes for future restoration.
-mkdir -p themes/omarchy-custom
-if [ -d ~/.config/desktop-theme/custom ]; then
-    cp ~/.config/desktop-theme/custom/*.json themes/omarchy-custom/ 2>/dev/null || true
-fi
-if [ -f ~/.config/desktop-theme/current.json ]; then
-    /usr/bin/python3 -c 'import json, pathlib; p = pathlib.Path.home() / ".config/desktop-theme/current.json"; print(json.dumps({"name": json.loads(p.read_text())["name"]}, indent=2))' > themes/desktop-current.json
-fi
-for name in desktop-theme.py desktop-bar.sh theme-selector.sh theme-switcher.sh; do
-    if [ -f "$HOME/.local/bin/$name" ]; then cp "$HOME/.local/bin/$name" scripts/; fi
-done
-
-# Theme configs
-echo "  → Theme configs"
-cp ~/.config/mimeapps.list themes/ 2>/dev/null || echo "    No mimeapps.list found"
-cp ~/.config/gtk-3.0/settings.ini themes/gtk3-settings.ini 2>/dev/null || echo "    No GTK3 settings found"
-cp ~/.config/gtk-4.0/settings.ini themes/gtk4-settings.ini 2>/dev/null || echo "    No GTK4 settings found"
-
-# Copy latest screenshots (max 5)
-echo "  → Screenshots"
-if [ -d ~/Pictures/screenshots ]; then
-    # Copy the 5 most recent screenshots
-    find ~/Pictures/screenshots -type f \( -name "*.png" -o -name "*.jpg" \) -printf '%T@ %p\n' | \
-    sort -rn | head -5 | cut -d' ' -f2- | \
-    while read file; do
-        cp "$file" screenshots/
-    done
-    echo "    Copied latest screenshots"
-else
-    echo "    No screenshots directory found"
-fi
-
-# Update package lists
-echo "  → Package lists"
-pacman -Qqe > packages.txt
-pacman -Qqm > aur-packages.txt
-
-echo ""
-echo "=========================================="
-echo "✓ Dotfiles updated successfully!"
-echo "=========================================="
-echo ""
-echo "Summary:"
-echo "  ✓ Hyprland config (with wallpaper & screenshot support)"
-echo "  ✓ Waybar (dark glass theme)"
-echo "  ✓ Ghostty terminal config"
-echo "  ✓ Wallpaper scripts"
-echo "  ✓ Latest screenshots"
-echo "  ✓ Theme configs"
-echo "  ✓ Package lists"
-echo ""
-echo "Next steps:"
-echo "  git add ."
-echo "  git commit -m 'Update configs'"
-echo "  git push"
-echo ""
+echo 'Desktop configs, service enablement, selected theme and package lists saved. Review git diff before committing.'
